@@ -2,7 +2,10 @@ import html
 import json
 
 from aiogram import Router, F, Bot
-from aiogram.types import CallbackQuery, Message, PreCheckoutQuery, LabeledPrice
+from aiogram.types import (
+    CallbackQuery, Message, PreCheckoutQuery, LabeledPrice,
+    InlineKeyboardMarkup, InlineKeyboardButton
+)
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.exceptions import TelegramBadRequest
@@ -19,6 +22,14 @@ class UserStates(StatesGroup):
     waiting_for_vin = State()
     choosing_blocks = State()
     waiting_for_payment = State()
+
+
+# Кнопка "Старт" после отчёта
+def after_report_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🚀 Старт — проверить другой VIN", callback_data="reset_vin")]
+    ])
+
 
 # ============ ФОРМАТТЕРЫ ============
 
@@ -333,6 +344,11 @@ async def generate_report(call: CallbackQuery, state: FSMContext, bot: Bot):
     if call.from_user.id in ADMIN_IDS:
         await call.message.edit_text("👑 Доступ администратора. Формирую отчёт бесплатно...")
         await proceed_report(call.message, vin, selected)
+        await state.set_state(UserStates.choosing_blocks)
+        await call.message.answer(
+            "Отчёт готов! Чтобы проверить другой автомобиль, нажми кнопку ниже:",
+            reply_markup=after_report_kb()
+        )
         return
 
     total_price = sum(SERVICES[item][1] for item in selected)
@@ -392,7 +408,10 @@ async def successful_payment(message: Message, state: FSMContext):
     await message.answer("✅ Оплата получена! Формирую отчёт...")
     await proceed_report(message, vin, selected)
     await state.set_state(UserStates.choosing_blocks)
-    await message.answer("Можете выбрать другие блоки:", reply_markup=cart_menu_kb([]))
+    await message.answer(
+        "Отчёт готов! Чтобы проверить другой автомобиль, нажми кнопку ниже:",
+        reply_markup=after_report_kb()
+    )
 
 async def proceed_report(message: Message, vin: str, selected: list):
     total_price = sum(SERVICES[item][1] for item in selected)
