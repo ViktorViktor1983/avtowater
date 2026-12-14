@@ -12,8 +12,8 @@ import avtovincod_api as api
 
 router = Router()
 
-# ⚠️ ВСТАВЬ СВОЙ TELEGRAM ID (узнать можно у бота @userinfobot)
-ADMIN_ID = 6095682277
+# ⚠️ ВСТАВЬ СВОЙ TELEGRAM ID
+ADMIN_ID = 123456789 
 
 class UserStates(StatesGroup):
     waiting_for_vin = State()
@@ -170,7 +170,7 @@ async def process_vin(message: Message, state: FSMContext):
     await state.set_state(UserStates.choosing_blocks)
     
     await message.answer(
-        f"Авто: <b>{html.escape(user_input)}</b>\n\nВыберите нужные блоки, затем нажмите «Сформировать отчёт»:",
+        f"Авто: <b>{html.escape(user_input)}</b>\n\nВыберите нужные блоки (можно несколько):",
         reply_markup=cart_menu_kb([]), parse_mode="HTML"
     )
 
@@ -204,7 +204,7 @@ async def reset_vin(call: CallbackQuery, state: FSMContext):
         parse_mode="HTML"
     )
 
-# ---------- ОПЛАТА ----------
+# ---------- ОПЛАТА И ГЕНЕРАЦИЯ ----------
 @router.callback_query(F.data == "generate_report")
 async def generate_report(call: CallbackQuery, state: FSMContext, bot: Bot):
     await call.answer()
@@ -216,13 +216,11 @@ async def generate_report(call: CallbackQuery, state: FSMContext, bot: Bot):
         await call.answer("Выберите хотя бы один блок!", show_alert=True)
         return
 
-    # 🟢 ПРОВЕРКА НА АДМИНА (бесплатно)
     if call.from_user.id == ADMIN_ID:
         await call.message.edit_text("👑 Доступ администратора. Формирую отчёт бесплатно...")
         await proceed_report(call.message, vin, selected)
         return
 
-    # 💰 ОПЛАТА ДЛЯ ОСТАЛЬНЫХ
     total_price = sum(SERVICES[item][1] for item in selected)
     total_stars = sum(SERVICES[item][2] for item in selected)
     
@@ -260,8 +258,8 @@ async def pay_stars(call: CallbackQuery, state: FSMContext, bot: Bot):
         title="Проверка истории автомобиля",
         description=f"Доступ к выбранным блокам проверки ({len(selected)} шт.)",
         payload="check_payment",
-        provider_token="",  # Пустая строка для Telegram Stars
-        currency="XTR",     # Валюта Telegram Stars
+        provider_token="", 
+        currency="XTR",
         prices=prices,
         start_parameter="check",
     )
@@ -269,7 +267,6 @@ async def pay_stars(call: CallbackQuery, state: FSMContext, bot: Bot):
 
 @router.pre_checkout_query()
 async def pre_checkout(pre_checkout_q: PreCheckoutQuery):
-    # Автоматически подтверждаем предоплату
     await pre_checkout_q.answer(ok=True)
 
 @router.message(F.successful_payment)
@@ -283,7 +280,6 @@ async def successful_payment(message: Message, state: FSMContext):
     await state.set_state(UserStates.choosing_blocks)
     await message.answer("Можете выбрать другие блоки:", reply_markup=cart_menu_kb([]))
 
-# ---------- ГЕНЕРАЦИЯ ОТЧЁТА ----------
 async def proceed_report(message: Message, vin: str, selected: list):
     total_price = sum(SERVICES[item][1] for item in selected)
     report_text = f"📄 <b>ОТЧЁТ ПО АВТО: {html.escape(vin)}</b>\nУслуг: {len(selected)} | Стоимость: {total_price:.2f} ₽\n────────────────────\n\n"
