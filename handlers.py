@@ -12,8 +12,8 @@ import avtovincod_api as api
 
 router = Router()
 
-# ⚠️ ВСТАВЬ СВОЙ TELEGRAM ID
-ADMIN_ID = 123456789 
+# 👑 Твой Telegram ID — для тебя все проверки бесплатны
+ADMIN_ID = 6095682277
 
 class UserStates(StatesGroup):
     waiting_for_vin = State()
@@ -216,6 +216,7 @@ async def generate_report(call: CallbackQuery, state: FSMContext, bot: Bot):
         await call.answer("Выберите хотя бы один блок!", show_alert=True)
         return
 
+    # Проверка на администратора (твой ID)
     if call.from_user.id == ADMIN_ID:
         await call.message.edit_text("👑 Доступ администратора. Формирую отчёт бесплатно...")
         await proceed_report(call.message, vin, selected)
