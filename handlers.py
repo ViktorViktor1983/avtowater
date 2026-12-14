@@ -2,7 +2,9 @@ import html
 import json
 
 from aiogram import Router, F
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, Message
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 
 from keyboards import (
     main_menu_kb, accidents_menu_kb, restrictions_menu_kb,
@@ -12,9 +14,33 @@ import avtovincod_api as api
 
 router = Router()
 
-TEST_VIN = "X7TEST00000000001"
-TEST_PLATE = "Т000ТТ00"
+class UserStates(StatesGroup):
+    waiting_for_vin = State()
+    choosing_block = State()
 
+
+# Словарь со всеми услугами: (функция API, название, тип параметра)
+CHECKS = {
+    "run_accidents": (api.get_accidents, "ДТП (архив)", "vin"),
+    "run_accidents_rt": (api.get_accidents_rt, "ДТП (ГИБДД)", "vin"),
+    "run_score": (api.get_score, "Ограничения и розыск", "vin"),
+    "run_pledge": (api.get_pledge, "Залоги ФНП", "vin"),
+    "run_lawsuits": (api.get_lawsuits, "Судебные дела", "vin"),
+    "run_enforcement": (api.get_enforcement, "Исполнительные производства", "vin"),
+    "run_probeg": (api.get_probeg, "Пробег / ТО", "vin"),
+    "run_service": (api.get_service, "Сервисная история", "vin"),
+    "run_vin": (api.get_vin, "История регистрации", "vin"),
+    "run_offers": (api.get_offers, "История объявлений", "vin"),
+    "run_taxi": (api.get_taxi, "Такси", "vin"),
+    "run_sharing": (api.get_sharing, "Каршеринг", "vin"),
+    "run_lizing": (api.get_lizing, "Лизинг", "vin"),
+    "run_brief": (api.get_brief, "Краткие данные", "vin"),
+    "run_decode": (api.get_decode, "Расшифровка VIN", "vin"),
+    "run_vin2gos": (api.get_vin2gos, "Госномер по VIN", "vin"),
+    "run_gos2vin": (api.get_gos2vin, "VIN по госномеру", "plate"),
+    "run_autopark": (api.get_autopark, "Номер двигателя", "vin"),
+    "run_customs": (api.get_customs, "Растаможка", "vin"),
+}
 
 async def send_result(call: CallbackQuery, title: str, data: dict):
     if data.get("success") in (1, True):
@@ -30,18 +56,27 @@ async def send_result(call: CallbackQuery, title: str, data: dict):
     await call.message.edit_text(text, parse_mode="HTML")
 
 
-async def run_check(call: CallbackQuery, func, title: str, identifier: str):
-    await call.answer("Запрос отправлен…")
-    await call.message.edit_text(f"⏳ {title}: запрашиваю данные…")
-    try:
-        # Вызываем функцию API напрямую через await
-        data = await func(identifier)
-        await send_result(call, title, data)
-    except Exception as e:
-        await call.message.edit_text(f"❌ {title}\nОшибка: {html.escape(str(e))}", parse_mode="HTML")
+# ---------- Ловим ввод VIN / Госномера ----------
+@router.message(UserStates.waiting_for_vin)
+async def process_vin(message: Message, state: FSMContext):
+    user_input = message.text.strip().upper()
+    
+    if len(user_input) < 4:
+        await message.answer("Слишком короткий запрос. Введи VIN или госномер.")
+        return
+
+    # Сохраняем VIN в память и переключаем состояние
+    await state.update_data(vin=user_input)
+    await state.set_state(UserStates.choosing_block)
+    
+    await message.answer(
+        f"Авто: <b>{html.escape(user_input)}</b>\n\nВыберите блок проверки:",
+        reply_markup=main_menu_kb(),
+        parse_mode="HTML"
+    )
 
 
-# ---------- Главное меню ----------
+# ---------- Навигация по меню ----------
 @router.callback_query(F.data == "back_to_main")
 async def back_to_main(call: CallbackQuery):
     await call.message.edit_text("Выбери категорию проверки:", reply_markup=main_menu_kb())
@@ -71,60 +106,42 @@ async def cat_extra(call: CallbackQuery):
     await call.message.edit_text("🛠 Доп. проверки:", reply_markup=extra_menu_kb())
 
 
-# ---------- Запуск проверок ----------
-@router.callback_query(F.data == "run_accidents")
-async def run_accidents(call: CallbackQuery): await run_check(call, api.get_accidents, "ДТП (архив)", TEST_VIN)
+# ---------- Универсальный обработчик всех проверок ----------
+@router.callback_query(UserStates.choosing_block, F.data.startswith("run_"))
+async def run_check_handler(call: CallbackQuery, state: FSMContext):
+    action = call.data
+    if action not in CHECKS:
+        await call.answer("В разработке", show_alert=True)
+        return
 
-@router.callback_query(F.data == "run_accidents_rt")
-async def run_accidents_rt(call: CallbackQuery): await run_check(call, api.get_accidents_rt, "ДТП (ГИБДД)", TEST_VIN)
+    func, title, param_type = CHECKS[action]
+    
+    # Достаем VIN из памяти
+    data = await state.get_data()
+    vin = data.get("vin")
+    
+    if not vin:
+        await call.message.edit_text("❌ VIN потерян. Нажми /start и введи заново.")
+        return
 
-@router.callback_query(F.data == "run_score")
-async def run_score(call: CallbackQuery): await run_check(call, api.get_score, "Ограничения и розыск", TEST_VIN)
+    await call.answer("Запрос отправлен…")
+    await call.message.edit_text(f"⏳ {title}: запрашиваю данные…")
+    
+    try:
+        # Вызываем функцию из API
+        result = await func(vin)
+        await send_result(call, title, result)
+    except Exception as e:
+        await call.message.edit_text(f"❌ {title}\nОшибка: {html.escape(str(e))}", parse_mode="HTML")
 
-@router.callback_query(F.data == "run_pledge")
-async def run_pledge(call: CallbackQuery): await run_check(call, api.get_pledge, "Залоги ФНП", TEST_VIN)
 
-@router.callback_query(F.data == "run_lawsuits")
-async def run_lawsuits(call: CallbackQuery): await run_check(call, api.get_lawsuits, "Судебные дела", TEST_VIN)
-
-@router.callback_query(F.data == "run_enforcement")
-async def run_enforcement(call: CallbackQuery): await run_check(call, api.get_enforcement, "Исполнительные производства", TEST_VIN)
-
-@router.callback_query(F.data == "run_probeg")
-async def run_probeg(call: CallbackQuery): await run_check(call, api.get_probeg, "Пробег / ТО", TEST_VIN)
-
-@router.callback_query(F.data == "run_service")
-async def run_service(call: CallbackQuery): await run_check(call, api.get_service, "Сервисная история", TEST_VIN)
-
-@router.callback_query(F.data == "run_vin")
-async def run_vin(call: CallbackQuery): await run_check(call, api.get_vin, "История регистрации", TEST_VIN)
-
-@router.callback_query(F.data == "run_offers")
-async def run_offers(call: CallbackQuery): await run_check(call, api.get_offers, "История объявлений", TEST_VIN)
-
-@router.callback_query(F.data == "run_taxi")
-async def run_taxi(call: CallbackQuery): await run_check(call, api.get_taxi, "Такси", TEST_VIN)
-
-@router.callback_query(F.data == "run_sharing")
-async def run_sharing(call: CallbackQuery): await run_check(call, api.get_sharing, "Каршеринг", TEST_VIN)
-
-@router.callback_query(F.data == "run_lizing")
-async def run_lizing(call: CallbackQuery): await run_check(call, api.get_lizing, "Лизинг", TEST_VIN)
-
-@router.callback_query(F.data == "run_brief")
-async def run_brief(call: CallbackQuery): await run_check(call, api.get_brief, "Краткие данные", TEST_VIN)
-
-@router.callback_query(F.data == "run_decode")
-async def run_decode(call: CallbackQuery): await run_check(call, api.get_decode, "Расшифровка VIN", TEST_VIN)
-
-@router.callback_query(F.data == "run_vin2gos")
-async def run_vin2gos(call: CallbackQuery): await run_check(call, api.get_vin2gos, "Госномер по VIN", TEST_VIN)
-
-@router.callback_query(F.data == "run_gos2vin")
-async def run_gos2vin(call: CallbackQuery): await run_check(call, api.get_gos2vin, "VIN по госномеру", TEST_PLATE)
-
-@router.callback_query(F.data == "run_autopark")
-async def run_autopark(call: CallbackQuery): await run_check(call, api.get_autopark, "Номер двигателя", TEST_VIN)
-
-@router.callback_query(F.data == "run_customs")
-async def run_customs(call: CallbackQuery): await run_check(call, api.get_customs, "Растаможка", TEST_VIN)
+# ---------- Кнопка "Ввести заново" ----------
+@router.callback_query(F.data == "reset_vin")
+async def reset_vin(call: CallbackQuery, state: FSMContext):
+    await state.clear()
+    await state.set_state(UserStates.waiting_for_vin)
+    await call.message.edit_text(
+        "Отправь новый VIN (17 символов) или госномер:\n\n"
+        "<blockquote>Пример: X7TEST00000000001</blockquote>",
+        parse_mode="HTML"
+    )
