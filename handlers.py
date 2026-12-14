@@ -12,8 +12,8 @@ import avtovincod_api as api
 
 router = Router()
 
-# 👑 Твой Telegram ID — для тебя все проверки бесплатны
-ADMIN_ID = 6095682277
+# 👑 Админы (бесплатный доступ): Виктор + второй ID
+ADMIN_IDS = {6095682277, 922299707}
 
 class UserStates(StatesGroup):
     waiting_for_vin = State()
@@ -143,6 +143,106 @@ def format_taxi(data):
         )
     return text
 
+def format_lizing(data):
+    found = data.get("found", 0)
+    if not found:
+        return "💼 <b>Лизинг</b>\nВ лизинге не значится."
+    text = f"💼 <b>Лизинг</b>\nНайдено записей: {found}\n\n"
+    for rec in data.get("records", []):
+        contract = rec.get("contract") or {}
+        text += (
+            f"📅 Период: {rec.get('dateStart', '—')} — {rec.get('dateEnd', '—')}\n"
+            f"👤 Лизингополучатель: {rec.get('lessee', '—')}\n"
+            f"📄 Договор: {contract.get('number', '—')} от {contract.get('date', '—')}\n"
+            f"🚘 Предмет: {contract.get('subject', '—')}\n"
+        )
+        if contract.get('stopDate'):
+            text += f"🛑 Окончание: {contract.get('stopDate')} ({contract.get('stopReason', '—')})\n"
+        text += "\n"
+    return text
+
+def format_sharing(data):
+    if not data.get("isCarsharing"):
+        note = data.get("dataNote", "")
+        return f"🚙 <b>Каршеринг</b>\nВ каршеринге не использовалось.\n<i>{html.escape(note)}</i>"
+    company = data.get("company") or "—"
+    return (
+        f"🚙 <b>Каршеринг</b>\n"
+        f"Использовалось в каршеринге!\n"
+        f"Компания: {company}\n"
+        f"<i>{html.escape(data.get('dataNote', ''))}</i>"
+    )
+
+def format_lawsuits(data):
+    found = data.get("found", 0)
+    if not found:
+        return "⚖️ <b>Судебные дела</b>\nСудебных дел не найдено."
+    text = f"⚖️ <b>Судебные дела</b>\nНайдено дел: {found}\n\n"
+    for item in data.get("items", []):
+        text += (
+            f"📅 {item.get('RegistrationDate', '—')}\n"
+            f"📁 Дело №{item.get('CaseNumber', '—')}\n"
+            f"🏛 {item.get('InstanceLevel', '—')} ({item.get('Type', '—')})\n"
+            f"📄 {item.get('FileName', '—')}\n"
+        )
+        if item.get('url'):
+            text += f"🔗 <a href='{item.get('url')}'>Открыть дело</a>\n"
+        text += "\n"
+    return text
+
+def format_autopark(data):
+    found = data.get("found", 0)
+    if not found:
+        return "🔧 <b>Номер двигателя</b>\nДанные не найдены."
+    text = f"🔧 <b>Номер двигателя</b>\nНайдено записей: {found}\n\n"
+    for rec in data.get("records", []):
+        text += (
+            f"🚘 {rec.get('brand', '—')} {rec.get('model', '—')} ({rec.get('year', '—')})\n"
+            f"⚙️ Номер двигателя: <b>{rec.get('engineNumber', '—')}</b>\n\n"
+        )
+    return text
+
+def format_customs(data):
+    if not data.get("found"):
+        return "🚢 <b>Растаможка</b>\nДанные не найдены."
+    text = f"🚢 <b>Растаможка</b>\nДата запроса: {data.get('requestDate', '—')}\n\n"
+    for rec in data.get("records", []):
+        text += (
+            f"🚘 Модель: {rec.get('model', '—')}\n"
+            f"🌍 Страна: {rec.get('country', '—')}\n"
+            f"📅 Дата выпуска: {rec.get('releaseDate', '—')}\n"
+            f"🏢 Источник: {rec.get('source', '—')}\n\n"
+        )
+    return text
+
+def format_vin2gos(data):
+    found = data.get("found", 0)
+    if not found:
+        return "🔎 <b>Госномер по VIN</b>\nДанные не найдены."
+    text = f"🔎 <b>Госномер по VIN</b>\nНайдено: {found}\n\n"
+    for rec in data.get("records", []):
+        text += (
+            f"🪪 Госномер: <b>{rec.get('licensePlate', '—')}</b>\n"
+            f"🚘 {rec.get('brand', '—')} {rec.get('model', '—')} ({rec.get('year', '—')})\n"
+            f"📅 Дата регистрации: {rec.get('date', '—')}\n"
+            f"⚙️ Мощность: {rec.get('enginePower', '—')} л.с.\n\n"
+        )
+    return text
+
+def format_service(data):
+    found = data.get("found", 0)
+    if not found:
+        return "🛠 <b>Сервисная история</b>\nЗаписей не найдено."
+    text = f"🛠 <b>Сервисная история</b>\nЗаписей: {found}\n\n"
+    for rec in data.get("records", []):
+        text += (
+            f"📅 {rec.get('date', '—')} | {rec.get('type', '—')}\n"
+            f"📍 {rec.get('city', '—')}\n"
+            f"📝 {rec.get('description', '—')}\n"
+            f"🛣 Пробег: {rec.get('mileage', '—')} км\n\n"
+        )
+    return text
+
 def format_default(title, data):
     if data.get("success") == 1:
         raw = json.dumps(data, ensure_ascii=False, indent=2)[:1000]
@@ -150,10 +250,23 @@ def format_default(title, data):
     return f"❌ <b>{title}</b>\nОшибка: {data.get('error', '—')}"
 
 FORMATTERS = {
-    "brief": format_brief, "accidents": format_accidents, "accidents_rt": format_accidents,
-    "probeg": format_probeg, "offers": format_offers, "owners": format_owners,
-    "pledge": format_pledge, "decode": format_decode, "score": format_score,
+    "brief": format_brief,
+    "accidents": format_accidents,
+    "accidents_rt": format_accidents,
+    "probeg": format_probeg,
+    "offers": format_offers,
+    "owners": format_owners,
+    "pledge": format_pledge,
+    "decode": format_decode,
+    "score": format_score,
     "taxi": format_taxi,
+    "lizing": format_lizing,
+    "sharing": format_sharing,
+    "lawsuits": format_lawsuits,
+    "autopark": format_autopark,
+    "customs": format_customs,
+    "vin2gos": format_vin2gos,
+    "service": format_service,
 }
 
 
@@ -168,7 +281,7 @@ async def process_vin(message: Message, state: FSMContext):
 
     await state.update_data(vin=user_input, selected=[])
     await state.set_state(UserStates.choosing_blocks)
-    
+
     await message.answer(
         f"Авто: <b>{html.escape(user_input)}</b>\n\nВыберите нужные блоки (можно несколько):",
         reply_markup=cart_menu_kb([]), parse_mode="HTML"
@@ -179,12 +292,12 @@ async def toggle_service(call: CallbackQuery, state: FSMContext):
     service_key = call.data.replace("toggle_", "")
     data = await state.get_data()
     selected = data.get("selected", [])
-    
+
     if service_key in selected:
         selected.remove(service_key)
     else:
         selected.append(service_key)
-        
+
     await state.update_data(selected=selected)
     await call.message.edit_reply_markup(reply_markup=cart_menu_kb(selected))
     await call.answer()
@@ -211,23 +324,23 @@ async def generate_report(call: CallbackQuery, state: FSMContext, bot: Bot):
     data = await state.get_data()
     vin = data.get("vin")
     selected = data.get("selected", [])
-    
+
     if not selected:
         await call.answer("Выберите хотя бы один блок!", show_alert=True)
         return
 
-    # Проверка на администратора (твой ID)
-    if call.from_user.id == ADMIN_ID:
+    # Проверка на админов (оба ID — бесплатно)
+    if call.from_user.id in ADMIN_IDS:
         await call.message.edit_text("👑 Доступ администратора. Формирую отчёт бесплатно...")
         await proceed_report(call.message, vin, selected)
         return
 
     total_price = sum(SERVICES[item][1] for item in selected)
     total_stars = sum(SERVICES[item][2] for item in selected)
-    
+
     await state.update_data(pending_vin=vin, pending_selected=selected)
     await state.set_state(UserStates.waiting_for_payment)
-    
+
     await call.message.edit_text(
         f"💳 <b>К оплате:</b>\n"
         f"Сумма: {total_price:.2f} ₽\n"
@@ -251,15 +364,15 @@ async def pay_stars(call: CallbackQuery, state: FSMContext, bot: Bot):
     data = await state.get_data()
     selected = data.get("pending_selected", [])
     total_stars = sum(SERVICES[item][2] for item in selected)
-    
+
     prices = [LabeledPrice(label="Проверка авто", amount=total_stars)]
-    
+
     await bot.send_invoice(
         chat_id=call.message.chat.id,
         title="Проверка истории автомобиля",
         description=f"Доступ к выбранным блокам проверки ({len(selected)} шт.)",
         payload="check_payment",
-        provider_token="", 
+        provider_token="",
         currency="XTR",
         prices=prices,
         start_parameter="check",
@@ -275,7 +388,7 @@ async def successful_payment(message: Message, state: FSMContext):
     data = await state.get_data()
     vin = data.get("pending_vin")
     selected = data.get("pending_selected", [])
-    
+
     await message.answer("✅ Оплата получена! Формирую отчёт...")
     await proceed_report(message, vin, selected)
     await state.set_state(UserStates.choosing_blocks)
