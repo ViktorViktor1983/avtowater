@@ -9,8 +9,8 @@ def main_menu_kb():
         [InlineKeyboardButton(text="👤 Владельцы и история", callback_data="cat_owners")],
         [InlineKeyboardButton(text="🚕 Такси / Каршеринг / Лизинг", callback_data="cat_commercial")],
         [InlineKeyboardButton(text="🛠 Доп. проверки", callback_data="cat_extra")],
+        [InlineKeyboardButton(text="🔄 Ввести другой VIN", callback_data="reset_vin")],
     ])
-
 
 def accidents_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -18,7 +18,6 @@ def accidents_menu_kb():
         [InlineKeyboardButton(text="ДТП по базе ГИБДД (19 ₽)", callback_data="run_accidents_rt")],
         [InlineKeyboardButton(text="⬅ Назад", callback_data="back_to_main")],
     ])
-
 
 def restrictions_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -29,14 +28,12 @@ def restrictions_menu_kb():
         [InlineKeyboardButton(text="⬅ Назад", callback_data="back_to_main")],
     ])
 
-
 def mileage_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Пробег / техосмотр ЕАИСТО", callback_data="run_probeg")],
         [InlineKeyboardButton(text="Сервисная история", callback_data="run_service")],
         [InlineKeyboardButton(text="⬅ Назад", callback_data="back_to_main")],
     ])
-
 
 def owners_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -45,7 +42,6 @@ def owners_menu_kb():
         [InlineKeyboardButton(text="⬅ Назад", callback_data="back_to_main")],
     ])
 
-
 def commercial_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Работа в такси", callback_data="run_taxi")],
@@ -53,7 +49,6 @@ def commercial_menu_kb():
         [InlineKeyboardButton(text="Лизинг", callback_data="run_lizing")],
         [InlineKeyboardButton(text="⬅ Назад", callback_data="back_to_main")],
     ])
-
 
 def extra_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
