@@ -1,18 +1,28 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-# Словарь всех услуг: id: (Название, Цена в рублях, Цена в звёздах, Метод API)
+# Полный список: id: (Название, Цена в рублях (x2), Цена в звёздах, Метод API)
 SERVICES = {
     "brief": ("Краткие данные", 2.0, 2, "get_brief"),
     "accidents": ("ДТП (архив)", 1.6, 2, "get_accidents"),
     "probeg": ("Пробег/ТО", 6.8, 5, "get_probeg"),
-    "owners": ("Владельцы", 24.0, 16, "get_vin"),
-    "offers": ("Объявления", 3.0, 2, "get_offers"),
+    "owners": ("История владельцев", 24.0, 16, "get_vin"),
+    "offers": ("История объявлений", 3.0, 2, "get_offers"),
     "pledge": ("Залоги ФНП", 4.8, 3, "get_pledge"),
-    "score": ("Ограничения", 40.0, 27, "get_score"),
-    "taxi": ("Такси", 10.0, 7, "get_taxi"),
-    "accidents_rt": ("ДТП (ГИБДД)", 38.0, 25, "get_accidents_rt"),
+    "score": ("Ограничения/Розыск", 40.0, 27, "get_score"),
+    "taxi": ("Работа в такси", 10.0, 7, "get_taxi"),
+    "accidents_rt": ("ДТП (база ГИБДД)", 38.0, 25, "get_accidents_rt"),
     "decode": ("Расшифровка VIN", 3.2, 2, "get_decode"),
+    # --- Новые услуги с сайта ---
+    "sharing": ("Каршеринг", 8.0, 5, "get_sharing"),
+    "lizing": ("Лизинг", 8.0, 5, "get_lizing"),
+    "lawsuits": ("Судебные дела", 12.0, 8, "get_lawsuits"),
+    "enforcement": ("Исполнительные производства", 12.0, 8, "get_enforcement"),
+    "service": ("Сервисная история", 14.0, 10, "get_service"),
+    "autopark": ("Номер двигателя", 1.6, 2, "get_autopark"),
+    "customs": ("Растаможка", 10.0, 7, "get_customs"),
+    "vin2gos": ("Госномер по VIN", 12.0, 8, "get_vin2gos"),
+    "gos2vin": ("VIN по госномеру", 16.0, 10, "get_gos2vin"),
 }
 
 def cart_menu_kb(selected: list) -> InlineKeyboardMarkup:
@@ -37,20 +47,18 @@ def cart_menu_kb(selected: list) -> InlineKeyboardMarkup:
     builder.adjust(1)
 
     if selected:
-        # Кнопка формирования отчета (показывает итоговую цену)
         builder.row(InlineKeyboardButton(
             text=f"📊 Сформировать отчёт ({total_price:.2f} ₽ / {total_stars} ⭐)",
             callback_data="generate_report"
         ))
 
-    builder.row(InlineKeyboardButton(text="🗑 Сбросить", callback_data="reset_cart"))
+    builder.row(InlineKeyboardButton(text="🗑 Сбросить выбор", callback_data="reset_cart"))
     builder.row(InlineKeyboardButton(text="🔄 Ввести другой VIN", callback_data="reset_vin"))
     
     return builder.as_markup()
 
 
 def payment_methods_kb() -> InlineKeyboardMarkup:
-    """Клавиатура выбора способа оплаты (появляется после нажатия 'Сформировать отчёт')."""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="⭐ Оплатить звёздами", callback_data="pay_stars")],
         [InlineKeyboardButton(text="💳 Оплатить через СБП", callback_data="pay_sbp")],
