@@ -1,62 +1,44 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+# Словарь всех услуг: id: (Название для кнопки, Цена, Метод API)
+SERVICES = {
+    "brief": ("Краткие данные", 1.0, "get_brief"),
+    "accidents": ("ДТП (архив)", 0.8, "get_accidents"),
+    "probeg": ("Пробег/ТО", 3.4, "get_probeg"),
+    "owners": ("Владельцы", 12.0, "get_vin"),
+    "offers": ("Объявления", 1.5, "get_offers"),
+    "pledge": ("Залоги ФНП", 2.4, "get_pledge"),
+    "score": ("Ограничения", 20.0, "get_score"),
+    "taxi": ("Такси", 5.0, "get_taxi"),
+    "accidents_rt": ("ДТП (ГИБДД)", 19.0, "get_accidents_rt"),
+    "decode": ("Расшифровка VIN", 1.6, "get_decode"),
+}
 
-def main_menu_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🚗 ДТП", callback_data="cat_accidents")],
-        [InlineKeyboardButton(text="🔒 Ограничения и залоги", callback_data="cat_restrictions")],
-        [InlineKeyboardButton(text="📊 Пробег и ТО", callback_data="cat_mileage")],
-        [InlineKeyboardButton(text="👤 Владельцы и история", callback_data="cat_owners")],
-        [InlineKeyboardButton(text="🚕 Такси / Каршеринг / Лизинг", callback_data="cat_commercial")],
-        [InlineKeyboardButton(text="🛠 Доп. проверки", callback_data="cat_extra")],
-        [InlineKeyboardButton(text="🔄 Ввести другой VIN", callback_data="reset_vin")],
-    ])
+def cart_menu_kb(selected: list) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    
+    total_price = 0.0
+    
+    # Выводим кнопки услуг
+    for key, (name, price, _) in SERVICES.items():
+        is_selected = key in selected
+        if is_selected:
+            total_price += price
+            icon = "✅"
+        else:
+            icon = "⬜"
+            
+        builder.button(text=f"{icon} {name} — {price} ₽", callback_data=f"toggle_{key}")
 
-def accidents_menu_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Архив ДТП (0.8 ₽)", callback_data="run_accidents")],
-        [InlineKeyboardButton(text="ДТП по базе ГИБДД (19 ₽)", callback_data="run_accidents_rt")],
-        [InlineKeyboardButton(text="⬅ Назад", callback_data="back_to_main")],
-    ])
-
-def restrictions_menu_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Ограничения и розыск (20 ₽)", callback_data="run_score")],
-        [InlineKeyboardButton(text="Залоги ФНП (2.4 ₽)", callback_data="run_pledge")],
-        [InlineKeyboardButton(text="Судебные дела", callback_data="run_lawsuits")],
-        [InlineKeyboardButton(text="Исполнительные производства", callback_data="run_enforcement")],
-        [InlineKeyboardButton(text="⬅ Назад", callback_data="back_to_main")],
-    ])
-
-def mileage_menu_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Пробег / техосмотр ЕАИСТО", callback_data="run_probeg")],
-        [InlineKeyboardButton(text="Сервисная история", callback_data="run_service")],
-        [InlineKeyboardButton(text="⬅ Назад", callback_data="back_to_main")],
-    ])
-
-def owners_menu_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="История регистрации (владельцы)", callback_data="run_vin")],
-        [InlineKeyboardButton(text="История объявлений (цены/пробеги)", callback_data="run_offers")],
-        [InlineKeyboardButton(text="⬅ Назад", callback_data="back_to_main")],
-    ])
-
-def commercial_menu_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Работа в такси", callback_data="run_taxi")],
-        [InlineKeyboardButton(text="Каршеринг", callback_data="run_sharing")],
-        [InlineKeyboardButton(text="Лизинг", callback_data="run_lizing")],
-        [InlineKeyboardButton(text="⬅ Назад", callback_data="back_to_main")],
-    ])
-
-def extra_menu_kb():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Краткие данные (1 ₽)", callback_data="run_brief")],
-        [InlineKeyboardButton(text="Расшифровка VIN", callback_data="run_decode")],
-        [InlineKeyboardButton(text="Госномер по VIN", callback_data="run_vin2gos")],
-        [InlineKeyboardButton(text="VIN по госномеру", callback_data="run_gos2vin")],
-        [InlineKeyboardButton(text="Номер двигателя", callback_data="run_autopark")],
-        [InlineKeyboardButton(text="Растаможка", callback_data="run_customs")],
-        [InlineKeyboardButton(text="⬅ Назад", callback_data="back_to_main")],
-    ])
+    # Выстраиваем кнопки по 1 или 2 в ряд
+    builder.adjust(1)
+    
+    # Добавляем кнопку формирования отчета и сброса
+    if selected:
+        builder.row(InlineKeyboardButton(text=f"📊 Сформировать отчёт ({total_price:.2f} ₽)", callback_data="generate_report"))
+    
+    builder.row(InlineKeyboardButton(text="🗑 Сбросить", callback_data="reset_cart"))
+    builder.row(InlineKeyboardButton(text="🔄 Ввести другой VIN", callback_data="reset_vin"))
+    
+    return builder.as_markup()
