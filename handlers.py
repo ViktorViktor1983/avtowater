@@ -13,7 +13,7 @@ import avtovincod_api as api
 router = Router()
 
 # ⚠️ ВСТАВЬ СВОЙ TELEGRAM ID (узнать можно у бота @userinfobot)
-ADMIN_ID = 123456789 
+ADMIN_ID = 6095682277
 
 class UserStates(StatesGroup):
     waiting_for_vin = State()
