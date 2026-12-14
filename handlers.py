@@ -1,92 +1,175 @@
-from aiogram import Router, F
-from aiogram.filters import CommandStart
-from aiogram.types import Message, CallbackQuery
-from aiogram.fsm.context import FSMContext
-from aiogram.fsm.state import State, StatesGroup
+import asyncio
+import html
+import json
 
-from keyboards import CHECKS, selection_keyboard
-from avtovincod_api import call_avc
+from aiogram import Router, F
+from aiogram.types import CallbackQuery
+
+from keyboards import (
+    main_menu_kb, accidents_menu_kb, restrictions_menu_kb,
+    mileage_menu_kb, owners_menu_kb, commercial_menu_kb, extra_menu_kb,
+)
+import avtovincod_api as api
 
 router = Router()
 
-class CarCheck(StatesGroup):
-    waiting_id = State()
-    choosing = State()
+# ⚠️ Пока для теста захардкожены тестовые значения.
+# Позже заменим на реальный VIN/номер, который вводит пользователь.
+TEST_VIN = "X7TEST00000000001"
+TEST_PLATE = "Т000ТТ00"
 
-@router.message(CommandStart())
-async def cmd_start(message: Message, state: FSMContext):
-    await message.answer(
-        "Привет! Отправь VIN (17 символов) или госномер — покажу, что можно проверить."
-    )
-    await state.set_state(CarCheck.waiting_id)
 
-@router.message(CarCheck.waiting_id)
-async def process_id(message: Message, state: FSMContext):
-    text = (message.text or "").strip().upper()
-    if len(text) == 17:
-        id_type = "vin"
-    elif 6 <= len(text) <= 9:
-        id_type = "plate"
+async def send_result(call: CallbackQuery, title: str, data: dict):
+    if data.get("success") in (1, True):
+        body = json.dumps(data, ensure_ascii=False, indent=2)[:3500]
+        text = f"<b>{html.escape(title)}</b>\n<pre>{html.escape(body)}</pre>"
     else:
-        await message.answer("Нужен VIN (17 символов) или госномер (6–9 символов).")
-        return
-    await state.update_data(identifier=text, id_type=id_type, selected=[])
-    await message.answer(
-        f"Авто: `{text}`\nВыберите блоки:",
-        reply_markup=selection_keyboard(set()),
-        parse_mode="Markdown",
-    )
-    await state.set_state(CarCheck.choosing)
+        err = data.get("error", "неизвестно")
+        code = data.get("code", "—")
+        text = (
+            f"❌ <b>{html.escape(title)}</b>\n"
+            f"Ошибка: {html.escape(str(err))}\nКод: {html.escape(str(code))}"
+        )
+    await call.message.edit_text(text, parse_mode="HTML")
 
-@router.callback_query(F.data.startswith("toggle:"), CarCheck.choosing)
-async def toggle_check(cb: CallbackQuery, state: FSMContext):
-    key = cb.data.split(":", 1)[1]
-    data = await state.get_data()
-    selected = set(data.get("selected", []))
-    if key in selected:
-        selected.discard(key)
-    else:
-        selected.add(key)
-    await state.update_data(selected=list(selected))
-    await cb.message.edit_reply_markup(reply_markup=selection_keyboard(selected))
-    await cb.answer()
 
-@router.callback_query(F.data == "reset", CarCheck.choosing)
-async def reset_selection(cb: CallbackQuery, state: FSMContext):
-    await state.update_data(selected=[])
-    await cb.message.edit_reply_markup(reply_markup=selection_keyboard(set()))
-    await cb.answer("Сброшено")
+async def run_check(call: CallbackQuery, func, title: str, identifier: str):
+    await call.answer("Запрос отправлен…")
+    await call.message.edit_text(f"⏳ {title}: запрашиваю данные…")
+    try:
+        data = await asyncio.to_thread(func, identifier)
+        await send_result(call, title, data)
+    except Exception as e:
+        await call.message.edit_text(f"❌ {title}\nОшибка: {html.escape(str(e))}", parse_mode="HTML")
 
-@router.callback_query(F.data == "generate", CarCheck.choosing)
-async def generate(cb: CallbackQuery, state: FSMContext):
-    await cb.answer()
-    data = await state.get_data()
-    identifier = data["identifier"]
-    id_type = data["id_type"]
-    selected = data.get("selected", [])
 
-    if not selected:
-        await cb.message.answer("Выберите хотя бы один блок.")
-        return
+# ---------- Главное меню ----------
+@router.callback_query(F.data == "back_to_main")
+async def back_to_main(call: CallbackQuery):
+    await call.message.edit_text("Выбери категорию проверки:", reply_markup=main_menu_kb())
 
-    await cb.message.edit_text("Формирую отчёт...")
 
-    total_price = sum(CHECKS[k]["price"] for k in selected)
-    report = f"📄 **Отчёт по {id_type}: {identifier}**\n\n"
+@router.callback_query(F.data == "cat_accidents")
+async def cat_accidents(call: CallbackQuery):
+    await call.message.edit_text("🚗 ДТП — выбери тип проверки:", reply_markup=accidents_menu_kb())
 
-    for key in selected:
-        info = CHECKS[key]
-        result = await call_avc(info["method"], {id_type: identifier})
-        report += f"**{info['label']}** ({info['price']} ₽)\n"
-        if result.get("success") == 1:
-            # Компактно выводим первые поля ответа
-            fields = [f"{k}: {v}" for k, v in result.items()
-                      if k not in ("success", "query", "billing", "testMode") and v not in (None, "", [])]
-            report += "\n".join(fields[:10]) if fields else "Данных нет."
-        else:
-            report += f"⚠️ Ошибка: {result.get('error', 'неизвестно')}"
-        report += "\n\n"
 
-    report += f"💰 Итого: {total_price:.2f} ₽"
-    await cb.message.answer(report, parse_mode="Markdown")
-    await state.clear()
+@router.callback_query(F.data == "cat_restrictions")
+async def cat_restrictions(call: CallbackQuery):
+    await call.message.edit_text("🔒 Ограничения и залоги:", reply_markup=restrictions_menu_kb())
+
+
+@router.callback_query(F.data == "cat_mileage")
+async def cat_mileage(call: CallbackQuery):
+    await call.message.edit_text("📊 Пробег и ТО:", reply_markup=mileage_menu_kb())
+
+
+@router.callback_query(F.data == "cat_owners")
+async def cat_owners(call: CallbackQuery):
+    await call.message.edit_text("👤 Владельцы и история:", reply_markup=owners_menu_kb())
+
+
+@router.callback_query(F.data == "cat_commercial")
+async def cat_commercial(call: CallbackQuery):
+    await call.message.edit_text("🚕 Коммерческое использование:", reply_markup=commercial_menu_kb())
+
+
+@router.callback_query(F.data == "cat_extra")
+async def cat_extra(call: CallbackQuery):
+    await call.message.edit_text("🛠 Доп. проверки:", reply_markup=extra_menu_kb())
+
+
+# ---------- Запуск проверок ----------
+@router.callback_query(F.data == "run_accidents")
+async def run_accidents(call: CallbackQuery):
+    await run_check(call, api.get_accidents, "ДТП (архив)", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_accidents_rt")
+async def run_accidents_rt(call: CallbackQuery):
+    await run_check(call, api.get_accidents_rt, "ДТП (ГИБДД)", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_score")
+async def run_score(call: CallbackQuery):
+    await run_check(call, api.get_score, "Ограничения и розыск", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_pledge")
+async def run_pledge(call: CallbackQuery):
+    await run_check(call, api.get_pledge, "Залоги ФНП", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_lawsuits")
+async def run_lawsuits(call: CallbackQuery):
+    await run_check(call, api.get_lawsuits, "Судебные дела", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_enforcement")
+async def run_enforcement(call: CallbackQuery):
+    await run_check(call, api.get_enforcement, "Исполнительные производства", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_probeg")
+async def run_probeg(call: CallbackQuery):
+    await run_check(call, api.get_probeg, "Пробег / ТО", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_service")
+async def run_service(call: CallbackQuery):
+    await run_check(call, api.get_service, "Сервисная история", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_vin")
+async def run_vin(call: CallbackQuery):
+    await run_check(call, api.get_vin, "История регистрации", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_offers")
+async def run_offers(call: CallbackQuery):
+    await run_check(call, api.get_offers, "История объявлений", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_taxi")
+async def run_taxi(call: CallbackQuery):
+    await run_check(call, api.get_taxi, "Такси", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_sharing")
+async def run_sharing(call: CallbackQuery):
+    await run_check(call, api.get_sharing, "Каршеринг", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_lizing")
+async def run_lizing(call: CallbackQuery):
+    await run_check(call, api.get_lizing, "Лизинг", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_brief")
+async def run_brief(call: CallbackQuery):
+    await run_check(call, api.get_brief, "Краткие данные", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_decode")
+async def run_decode(call: CallbackQuery):
+    await run_check(call, api.get_decode, "Расшифровка VIN", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_vin2gos")
+async def run_vin2gos(call: CallbackQuery):
+    await run_check(call, api.get_vin2gos, "Госномер по VIN", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_gos2vin")
+async def run_gos2vin(call: CallbackQuery):
+    await run_check(call, api.get_gos2vin, "VIN по госномеру", TEST_PLATE)
+
+
+@router.callback_query(F.data == "run_autopark")
+async def run_autopark(call: CallbackQuery):
+    await run_check(call, api.get_autopark, "Номер двигателя", TEST_VIN)
+
+
+@router.callback_query(F.data == "run_customs")
+async def run_customs(call: CallbackQuery):
+    await run_check(call, api.get_customs, "Растаможка", TEST_VIN)
