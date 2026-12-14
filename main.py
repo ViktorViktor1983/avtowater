@@ -4,9 +4,10 @@ import logging
 from aiogram import Bot, Dispatcher
 from aiogram.filters import CommandStart
 from aiogram.types import Message
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 
 from config import TELEGRAM_BOT_TOKEN
-from keyboards import main_menu_kb
 from handlers import router as handlers_router
 
 logging.basicConfig(
@@ -14,17 +15,26 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
+class UserStates(StatesGroup):
+    waiting_for_vin = State()
+    choosing_block = State()
+
 dp = Dispatcher()
 dp.include_router(handlers_router)
 
 
 @dp.message(CommandStart())
-async def cmd_start(message: Message):
-    await message.answer(
-        "Привет! Я бот для проверки истории автомобилей по VIN или госномеру.\n\n"
-        "Выбери нужную категорию проверки:",
-        reply_markup=main_menu_kb(),
+async def cmd_start(message: Message, state: FSMContext):
+    await state.clear()
+    await state.set_state(UserStates.waiting_for_vin)
+    
+    # <blockquote> делает текст серым с полоской в Telegram
+    text = (
+        "Привет! Я бот для проверки истории автомобилей.\n\n"
+        "Отправь VIN (17 символов) или госномер, и я покажу, что можно проверить.\n\n"
+        "<blockquote>Пример: X7TEST00000000001</blockquote>"
     )
+    await message.answer(text, parse_mode="HTML")
 
 
 async def main():
