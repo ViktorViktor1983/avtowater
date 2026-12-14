@@ -2,23 +2,39 @@ import asyncio
 import logging
 
 from aiogram import Bot, Dispatcher
-from aiogram.client.default import DefaultBotProperties
-from aiogram.enums import ParseMode
+from aiogram.filters import CommandStart
+from aiogram.types import Message
 
 from config import TELEGRAM_BOT_TOKEN
-from handlers import router
+from keyboards import main_menu_kb
+from handlers import router as handlers_router
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+
+dp = Dispatcher()
+dp.include_router(handlers_router)
+
+
+@dp.message(CommandStart())
+async def cmd_start(message: Message):
+    await message.answer(
+        "Привет! Я бот для проверки истории автомобилей по VIN или госномеру.\n\n"
+        "Выбери нужную категорию проверки:",
+        reply_markup=main_menu_kb(),
+    )
+
 
 async def main():
-    bot = Bot(
-        token=TELEGRAM_BOT_TOKEN,
-        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-    )
-    dp = Dispatcher()
-    dp.include_router(router)
-    print("Бот запущен")
+    bot = Bot(token=TELEGRAM_BOT_TOKEN)
+    logging.info("Бот запущен, начинаю polling…")
     await dp.start_polling(bot)
 
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except (KeyboardInterrupt, SystemExit):
+        logging.info("Бот остановлен")
