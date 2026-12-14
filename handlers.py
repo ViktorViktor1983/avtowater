@@ -1,5 +1,5 @@
 import html
-import asyncio
+import json
 
 from aiogram import Router, F
 from aiogram.types import CallbackQuery, Message
@@ -17,7 +17,7 @@ class UserStates(StatesGroup):
     choosing_blocks = State()
 
 
-# ============ ФОРМАТТЕРЫ (Превращаем JSON в текст) ============
+# ============ ФОРМАТТЕРЫ ============
 
 def format_brief(data):
     res = data.get("response", {})
@@ -32,9 +32,9 @@ def format_brief(data):
 
 def format_accidents(data):
     found = data.get("found", 0)
-    if not found: return "🚗 <b>ДТП (Архив)</b>\nДТП не найдены."
+    if not found: return "🚗 <b>ДТП</b>\nДТП не найдены."
     
-    text = f"🚗 <b>ДТП (Архив)</b>\nНайдено случаев: {found}\n\n"
+    text = f"🚗 <b>ДТП</b>\nНайдено случаев: {found}\n\n"
     for rec in data.get("records", []):
         text += (
             f"📅 {rec.get('date', '—')} | {rec.get('type', '—')}\n"
@@ -84,7 +84,7 @@ def format_owners(data):
     )
     for period in rec.get("ownershipPeriods", []):
         start = period.get('from', '—')
-        end = period.get('to', 'н.в.')
+        end = period.get('to', 'н.в.') if period.get('to') else 'н.в.'
         ptype = period.get('personType', '—')
         text += f"• {start} — {end} ({ptype})\n"
     return text
@@ -95,7 +95,6 @@ def format_pledge(data):
     
     text = f"🔒 <b>Залоги ФНП</b>\nНайдено: {found}\n\n"
     for rec in data.get("records", []):
-        # Безопасное извлечение данных залогодержателя (может быть словарь или список)
         pledgee = rec.get('pledgee') or rec.get('pledgees') or {}
         if isinstance(pledgee, list):
             pledgee_name = pledgee[0].get('name', '—') if len(pledgee) > 0 else '—'
@@ -140,18 +139,26 @@ def format_score(data):
     if periods:
         text += "\nПериоды владения:\n"
         for p in periods:
-            text += f"• {p.get('from', '—')} — {p.get('to', 'н.в.')} ({p.get('personType', '—')})\n"
+            to_date = p.get('to') if p.get('to') else 'н.в.'
+            text += f"• {p.get('from', '—')} — {to_date} ({p.get('personType', '—')})\n"
     return text
 
 def format_default(title, data):
+    # Временная заглушка: выводит сырой JSON, чтобы мы могли его изучить
     if data.get("success") == 1:
-        return f"✅ <b>{title}</b>\nДанные получены успешно, но детальный вывод для этого блока пока в разработке."
+        raw_json = json.dumps(data, ensure_ascii=False, indent=2)
+        return (
+            f"✅ <b>{title}</b>\n"
+            f"<i>(Данные пришли, но парсер для этого блока еще не написан. Пришли этот код разработчику):</i>\n\n"
+            f"<pre><code class='language-json'>{html.escape(raw_json[:1500])}</code></pre>"
+        )
     return f"❌ <b>{title}</b>\nОшибка: {data.get('error', '—')}"
 
 
 FORMATTERS = {
     "brief": format_brief,
     "accidents": format_accidents,
+    "accidents_rt": format_accidents, # Привязываем ГИБДД к тому же парсеру
     "probeg": format_probeg,
     "offers": format_offers,
     "owners": format_owners,
@@ -217,7 +224,7 @@ async def reset_vin(call: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data == "generate_report")
 async def generate_report(call: CallbackQuery, state: FSMContext):
-    await call.answer() # Мгновенно убираем часики с кнопки
+    await call.answer() 
     
     data = await state.get_data()
     vin = data.get("vin")
@@ -227,7 +234,7 @@ async def generate_report(call: CallbackQuery, state: FSMContext):
         await call.answer("Выберите хотя бы один блок!", show_alert=True)
         return
 
-    await call.message.edit_text("⏳ Запрашиваю данные и формирую отчёт. Это может занять до 2 минут (если выбраны тяжелые блоки)...")
+    await call.message.edit_text("⏳ Запрашиваю данные и формирую отчёт. Пожалуйста, подождите...")
     
     total_price = sum(SERVICES[item][1] for item in selected)
     
@@ -253,25 +260,21 @@ async def generate_report(call: CallbackQuery, state: FSMContext):
         except Exception as e:
             report_text += f"❌ <b>{name}</b>\nОшибка: {str(e)}\n\n────────────────────\n\n"
 
-    # --- БЕЗОПАСНАЯ ОТПРАВКА (Защита от лимита в 4096 символов) ---
+    # Безопасная отправка
     if len(report_text) <= 4000:
         try:
             await call.message.edit_text(report_text, parse_mode="HTML", disable_web_page_preview=True)
         except TelegramBadRequest:
-            # Если текст все равно не влез, отправляем без HTML тегов
             await call.message.edit_text(report_text.replace("<b>", "").replace("</b>", ""), disable_web_page_preview=True)
     else:
-        # Если текст огромный, режем его по разделителям и отправляем частями
         chunks = report_text.split("────────────────────\n\n")
         current_msg = ""
         is_first_message = True
 
         for chunk in chunks:
-            # Оставляем запас в 500 символов
             if len(current_msg) + len(chunk) < 3500:
                 current_msg += chunk + "────────────────────\n\n"
             else:
-                # Отправляем накопленный кусок
                 if is_first_message:
                     await call.message.edit_text(current_msg, parse_mode="HTML", disable_web_page_preview=True)
                     is_first_message = False
@@ -285,5 +288,4 @@ async def generate_report(call: CallbackQuery, state: FSMContext):
             else:
                 await call.message.answer(current_msg, parse_mode="HTML", disable_web_page_preview=True)
 
-    # В конце отправляем меню заново отдельным сообщением
     await call.message.answer("Можете изменить выбор и сформировать новый отчёт:", reply_markup=cart_menu_kb(selected))
