@@ -27,6 +27,20 @@ async def call_avc(method: str, params: dict) -> dict:
 # ДТП
 async def get_accidents(vin: str): return await call_avc("accidents", {"vin": vin})
 async def get_accidents_rt(vin: str): return await call_avc("accidents-rt", {"vin": vin})
+async def get_hidden(vin: str): return await call_avc("hidden-damage", {"vin": vin})
+async def get_europrotocol(vin: str): return await call_avc("europrotocol", {"vin": vin})
+async def get_gibdd_archive(vin: str): return await call_avc("gibdd_archive", {"vin": vin})
+
+# Документы и полисы
+async def get_elpts(vin: str): return await call_avc("elpts", {"vin": vin})
+async def get_osago(vin: str): return await call_avc("osago", {"vin": vin})
+async def get_osago_history(vin: str): return await call_avc("osago_history", {"vin": vin})
+
+# Фото
+async def get_nomerogram(vin: str): return await call_avc("nomerogram", {"vin": vin})
+
+# Штрафы
+async def get_fines(vin: str): return await call_avc("fines", {"vin": vin})
 
 # Ограничения и залоги
 async def get_score(vin: str): return await call_avc("score", {"vin": vin})
