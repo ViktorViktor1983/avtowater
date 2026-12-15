@@ -2,6 +2,7 @@ from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 # id: (Название, Цена ₽ (x2), Цена ⭐, Метод API)
+# Убраны fines и enforcement, т.к. они не работают по VIN
 SERVICES = {
     "brief": ("Краткие данные", 2.0, 2, "get_brief"),
     "accidents": ("ДТП (архив)", 1.6, 2, "get_accidents"),
@@ -19,12 +20,10 @@ SERVICES = {
     "osago": ("Полис ОСАГО", 3.0, 2, "get_osago"),
     "osago_history": ("История ОСАГО", 6.0, 4, "get_osago_history"),
     "nomerogram": ("Фото авто (Номерограм)", 3.4, 2, "get_nomerogram"),
-    "fines": ("Штрафы ГИБДД", 1.8, 2, "get_fines"),
     "gibdd_archive": ("Архив ГИБДД", 6.0, 4, "get_gibdd_archive"),
     "sharing": ("Каршеринг", 8.0, 5, "get_sharing"),
     "lizing": ("Лизинг", 8.0, 5, "get_lizing"),
     "lawsuits": ("Судебные дела", 12.0, 8, "get_lawsuits"),
-    "enforcement": ("Исполнительные производства", 12.0, 8, "get_enforcement"),
     "service": ("Сервисная история", 14.0, 10, "get_service"),
     "autopark": ("Номер двигателя", 1.6, 2, "get_autopark"),
     "customs": ("Растаможка", 10.0, 7, "get_customs"),
@@ -53,8 +52,12 @@ def cart_menu_kb(selected: list) -> InlineKeyboardMarkup:
     builder.adjust(1)
 
     if selected:
+        # Заметная, широкая двухстрочная кнопка с голубым акцентом и крупной суммой
         builder.row(InlineKeyboardButton(
-            text=f"📊 Сформировать отчёт ({total_price:.2f} ₽ / {total_stars} ⭐)",
+            text=(
+                f"🔷━━━━ СФОРМИРОВАТЬ ОТЧЁТ ━━━━🔷\n"
+                f"💰 {total_price:.2f} ₽   •   ⭐ {total_stars}"
+            ),
             callback_data="generate_report"
         ))
 
