@@ -17,6 +17,12 @@ async def call_avc(method: str, params: dict) -> dict:
             elif data.get("testMode"):
                 print(f"[{method}] Тестовый режим, 0 ₽")
             return data
+        except httpx.HTTPStatusError as e:
+            return {
+                "success": 0,
+                "error": f"HTTP {e.response.status_code}: {e.response.text[:200]}",
+                "code": e.response.status_code,
+            }
         except httpx.RequestError as e:
             return {"success": 0, "error": f"Сетевая ошибка: {str(e)}"}
         except ValueError:
@@ -39,14 +45,10 @@ async def get_osago_history(vin: str): return await call_avc("osago-history", {"
 # Фото
 async def get_nomerogram(vin: str): return await call_avc("nomerogram", {"vin": vin})
 
-# Штрафы
-async def get_fines(vin: str): return await call_avc("fines", {"sts": vin})  # ВНИМАНИЕ: fines требует СТС, не VIN
-
 # Ограничения и залоги
 async def get_score(vin: str): return await call_avc("score", {"vin": vin})
 async def get_pledge(vin: str): return await call_avc("pledge", {"vin": vin})
 async def get_lawsuits(vin: str): return await call_avc("lawsuits", {"vin": vin})
-async def get_enforcement(vin: str): return await call_avc("enforcement", {"vin": vin})  # ВНИМАНИЕ: требует номер ИП, не VIN
 
 # Пробег и ТО
 async def get_probeg(vin: str): return await call_avc("probeg", {"vin": vin})
