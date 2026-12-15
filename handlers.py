@@ -57,128 +57,135 @@ def format_accidents(data):
 
 def format_hidden(data):
     found = data.get("found", 0)
-    records = data.get("records") or data.get("items") or []
-    if not found and not records:
+    events = data.get("events") or []
+    if not found and not events:
         return "🛠 <b>Скрытые повреждения</b>\nСкрытых повреждений не найдено."
-    text = f"🛠 <b>Скрытые повреждения</b>\nНайдено: {found or len(records)}\n\n"
-    for rec in records:
-        if isinstance(rec, dict):
-            date = rec.get("date") or rec.get("dateOfDamage") or "—"
-            desc = rec.get("description") or rec.get("damage") or rec.get("type") or "—"
-            amount = rec.get("amount") or rec.get("cost") or rec.get("repairCost")
-            text += f"📅 {date}\n📝 {desc}\n"
-            if amount: text += f"💰 {amount} ₽\n"
-            text += "\n"
-        else:
-            text += f"• {html.escape(str(rec))}\n"
+    text = f"🛠 <b>Скрытые повреждения</b>\nНайдено событий: {found or len(events)}\n\n"
+    for ev in events:
+        t = ev.get("type", "—")
+        date = ev.get("date") or ev.get("year") or "—"
+        text += f"📅 {date} | {t}\n"
+        if ev.get("kind"):
+            text += f"   Вид: {ev['kind']}\n"
+        if ev.get("region"):
+            text += f"   Регион: {ev['region']}\n"
+        if ev.get("damage"):
+            dmg = ", ".join(ev["damage"]) if isinstance(ev["damage"], list) else str(ev["damage"])
+            text += f"   Повреждения: {dmg}\n"
+        if ev.get("country"):
+            text += f"   Страна: {ev['country']}\n"
+        text += "\n"
     return text
 
 def format_europrotocol(data):
     found = data.get("found", 0)
-    records = data.get("records") or data.get("items") or []
-    if not found and not records:
+    items = data.get("items") or []
+    if not found and not items:
         return "📄 <b>Европротокол</b>\nЗаписей не найдено."
-    text = f"📄 <b>Европротокол</b>\nНайдено: {found or len(records)}\n\n"
-    for rec in records:
+    text = f"📄 <b>Европротокол</b>\nНайдено: {found or len(items)}\n\n"
+    for it in items:
         text += (
-            f"📅 {rec.get('date', '—')}\n"
-            f"📍 {rec.get('region') or rec.get('place') or '—'}\n"
-            f"🚘 {rec.get('brand', '')} {rec.get('model', '')}\n"
-            f"💥 {rec.get('damage') or rec.get('type') or '—'}\n\n"
+            f"📅 {it.get('date', '—')}\n"
+            f"🏢 Страховая: {it.get('insurer', '—')}\n"
+            f"📄 Полис: {it.get('policy', '—')}\n"
+            f"🆔 Дело: {it.get('caseId', '—')}\n\n"
         )
     return text
 
 def format_elpts(data):
-    rec = data.get("record") or data.get("response") or data
-    if not rec or (isinstance(rec, dict) and not rec.get("vin") and not data.get("found")):
+    found = data.get("found", 0)
+    records = data.get("records") or []
+    if not found and not records:
         return "📘 <b>Электронный ПТС</b>\nДанные не найдены."
-    return (
-        f"📘 <b>Электронный ПТС</b>\n"
-        f"VIN: {rec.get('vin', '—')}\n"
-        f"Номер ЭПТС: {rec.get('ptsNumber') or rec.get('number') or '—'}\n"
-        f"Дата: {rec.get('date') or rec.get('issueDate') or '—'}\n"
-        f"Модель: {rec.get('model', '—')} ({rec.get('year', '—')})\n"
-        f"Статус: {rec.get('status', '—')}\n"
-    )
+    text = f"📘 <b>Электронный ПТС</b>\n\n"
+    for rec in records:
+        text += (
+            f"🌍 Страна: {rec.get('country', '—')}\n"
+            f"🚗 Тип: {rec.get('type', '—')}\n"
+            f"💰 Утильсбор: {rec.get('displosal_fee', '—')}\n"
+            f"🔒 Ограничения: {rec.get('restrictions_status', '—')}\n"
+            f"🛃 Таможня: {rec.get('customs_restrictions_status', '—')}\n"
+            f"📅 Последнее действие: {rec.get('last_reg_action', '—')}\n"
+            f"🏭 Год выпуска: {rec.get('production', '—')}\n\n"
+        )
+    return text
 
 def format_osago(data):
     found = data.get("found", 0)
-    rec = data.get("record") or {}
-    records = data.get("records") or ([rec] if rec else [])
-    if not found and not records:
+    policies = data.get("policies") or []
+    if not found and not policies:
         return "🛡 <b>Полис ОСАГО</b>\nДействующих полисов не найдено."
-    text = f"🛡 <b>Полис ОСАГО</b>\nНайдено: {found or len(records)}\n\n"
-    for r in records:
+    text = f"🛡 <b>Полис ОСАГО</b>\nНайдено: {found or len(policies)}\n\n"
+    for pol in policies:
         text += (
-            f"🏢 Страховая: {r.get('insurer') or r.get('company') or '—'}\n"
-            f"📄 Полис: {r.get('policyNumber') or r.get('number') or '—'}\n"
-            f"📅 Период: {r.get('dateFrom') or r.get('date') or '—'} — {r.get('dateTo') or '—'}\n"
-            f"📌 Статус: {r.get('status') or '—'}\n\n"
+            f"🏢 Страховая: {pol.get('companyName', '—')}\n"
+            f"📄 Полис: {pol.get('policySerial', '')} {pol.get('policyNumber', '—')}\n"
+            f"📅 Период: {pol.get('startDate', '—')} — {pol.get('endDate', '—')}\n"
+            f"📌 Статус: {pol.get('status', '—')}\n\n"
         )
     return text
 
 def format_osago_history(data):
     found = data.get("found", 0)
-    records = data.get("records") or data.get("items") or []
-    if not found and not records:
+    policies = data.get("policies") or data.get("records") or []
+    if not found and not policies:
         return "📚 <b>История ОСАГО</b>\nЗаписей не найдено."
-    text = f"📚 <b>История ОСАГО</b>\nНайдено: {found or len(records)}\n\n"
-    for r in records:
+    text = f"📚 <b>История ОСАГО</b>\nНайдено: {found or len(policies)}\n\n"
+    for pol in policies:
         text += (
-            f"🏢 {r.get('insurer') or r.get('company') or '—'}\n"
-            f"📄 {r.get('policyNumber') or r.get('number') or '—'}\n"
-            f"📅 {r.get('dateFrom') or r.get('date') or '—'} — {r.get('dateTo') or '—'}\n\n"
+            f"🏢 {pol.get('companyName') or pol.get('insurer') or '—'}\n"
+            f"📄 {pol.get('policySerial', '')} {pol.get('policyNumber') or pol.get('number') or '—'}\n"
+            f"📅 {pol.get('startDate') or pol.get('dateFrom') or '—'} — {pol.get('endDate') or pol.get('dateTo') or '—'}\n\n"
         )
     return text
 
 def format_nomerogram(data):
-    found = data.get("found", 0)
-    records = data.get("records") or data.get("photos") or []
-    if not found and not records:
+    photos = data.get("photos") or []
+    if not photos:
         return "📸 <b>Фото авто (Номерограм)</b>\nФотографий не найдено."
-    text = f"📸 <b>Фото авто (Номерограм)</b>\nНайдено: {found or len(records)}\n\n"
-    for r in records:
-        text += (
-            f"📅 {r.get('date', '—')}\n"
-            f"📍 {r.get('address') or r.get('place') or '—'}\n"
-        )
-        url = r.get('url') or r.get('photo') or r.get('link')
-        if url:
-            text += f"🔗 <a href='{url}'>Фото</a>\n"
-        text += "\n"
+    text = f"📸 <b>Фото авто (Номерограм)</b>\nНайдено: {len(photos)}\n\n"
+    for url in photos:
+        text += f"🔗 <a href='{url}'>Фото</a>\n"
     return text
 
 def format_fines(data):
+    # fines требует СТС, а не VIN. Если пришла ошибка — покажем понятное сообщение.
+    if data.get("error"):
+        return (
+            "🚨 <b>Штрафы ГИБДД</b>\n"
+            "⚠️ Для проверки штрафов нужен номер СТС. По VIN этот блок не работает."
+        )
     found = data.get("found", 0)
-    records = data.get("records") or data.get("fines") or []
-    if not found and not records:
+    fines = data.get("fines") or []
+    if not found and not fines:
         return "🚨 <b>Штрафы ГИБДД</b>\nШтрафов не найдено."
-    text = f"🚨 <b>Штрафы ГИБДД</b>\nНайдено: {found or len(records)}\n\n"
-    for r in records:
+    text = f"🚨 <b>Штрафы ГИБДД</b>\nНайдено: {found or len(fines)}\n\n"
+    for f in fines:
         text += (
-            f"📅 {r.get('date', '—')}\n"
-            f"💰 Сумма: {r.get('amount') or r.get('sum') or '—'} ₽\n"
-            f"📝 {r.get('article') or r.get('description') or '—'}\n"
-            f"📍 {r.get('place') or r.get('address') or '—'}\n"
-            f"📌 Статус: {r.get('status') or '—'}\n\n"
+            f"📅 {f.get('date_post', '—')}\n"
+            f"💰 Сумма: {f.get('sum', '—')} ₽\n"
+            f"📝 {f.get('division_name', '—')}\n"
+            f"🆔 {f.get('num_post', '—')}\n\n"
         )
     return text
 
 def format_gibdd_archive(data):
+    # /gibdd-archive возвращает историю регистрации из архива ГИБДД
     rec = data.get("record") or {}
-    if not rec and not data.get("records"):
+    records = data.get("records") or []
+    if not rec and not records:
         return "📜 <b>Архив ГИБДД</b>\nДанные не найдены."
-    text = (
-        f"📜 <b>Архив ГИБДД</b>\n"
-        f"Модель: {rec.get('model', '—')}\n"
-        f"Год: {rec.get('year', '—')}\n"
-    )
-    periods = rec.get("ownershipPeriods") or rec.get("periods") or []
-    if periods:
-        text += "\nПериоды регистрации:\n"
-        for p in periods:
-            end = p.get('to') or 'н.в.'
-            text += f"• {p.get('from', '—')} — {end} ({p.get('personType', '—')})\n"
+    text = "📜 <b>Архив ГИБДД</b>\n"
+    if rec:
+        text += f"Модель: {rec.get('model', '—')}\nГод: {rec.get('year', '—')}\n"
+        periods = rec.get("ownershipPeriods") or []
+        if periods:
+            text += "\nПериоды регистрации:\n"
+            for p in periods:
+                end = p.get('to') or 'н.в.'
+                text += f"• {p.get('from', '—')} — {end} ({p.get('personType', '—')})\n"
+    else:
+        text += f"Записей: {len(records)}\n"
     return text
 
 def format_probeg(data):
@@ -372,6 +379,23 @@ def format_service(data):
         )
     return text
 
+def format_enforcement(data):
+    if data.get("error"):
+        return (
+            "💼 <b>Исполнительные производства</b>\n"
+            "⚠️ Для этого блока нужен номер исполнительного производства (его можно найти в блоке «Ограничения»). По VIN не работает."
+        )
+    found = data.get("found", 0)
+    if not found: return "💼 <b>Исполнительные производства</b>\nДанные не найдены."
+    text = f"💼 <b>Исполнительные производства</b>\nНайдено: {found}\n\n"
+    for p in data.get("proceedings", []):
+        text += (
+            f"📅 {p.get('date', '—')}\n"
+            f"💰 Сумма: {p.get('amount', '—')} ₽\n"
+            f"📝 {p.get('reason', '—')}\n\n"
+        )
+    return text
+
 def format_default(title, data):
     if data.get("success") == 1:
         raw = json.dumps(data, ensure_ascii=False, indent=2)[:1000]
@@ -404,6 +428,7 @@ FORMATTERS = {
     "customs": format_customs,
     "vin2gos": format_vin2gos,
     "service": format_service,
+    "enforcement": format_enforcement,
 }
 
 
