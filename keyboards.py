@@ -31,7 +31,6 @@ SERVICES = {
 
 
 def start_kb() -> InlineKeyboardMarkup:
-    """Кнопка тестового VIN на экране ввода."""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(
             text="🧪 Тест (бесплатно) — X7TEST00000000001",
@@ -40,7 +39,7 @@ def start_kb() -> InlineKeyboardMarkup:
     ])
 
 
-def cart_menu_kb(selected: list) -> InlineKeyboardMarkup:
+def cart_menu_kb(selected: list, is_test: bool = False) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     total_price = 0.0
     total_stars = 0
@@ -62,11 +61,12 @@ def cart_menu_kb(selected: list) -> InlineKeyboardMarkup:
     builder.adjust(1)
 
     if selected:
-        # Одна строка — сумма гарантированно отображается в Telegram
-        builder.row(InlineKeyboardButton(
-            text=f"🔷 СФОРМИРОВАТЬ ОТЧЁТ • {total_price:.2f} ₽ ({total_stars} ⭐) 🔷",
-            callback_data="generate_report"
-        ))
+        if is_test:
+            btn_text = "🧪 СФОРМИРОВАТЬ ОТЧЁТ • ТЕСТ (БЕСПЛАТНО)"
+        else:
+            btn_text = f"🔷 СФОРМИРОВАТЬ ОТЧЁТ • {total_price:.2f} ₽ ({total_stars} ⭐) 🔷"
+
+        builder.row(InlineKeyboardButton(text=btn_text, callback_data="generate_report"))
 
     builder.row(InlineKeyboardButton(text="🗑 Сбросить выбор", callback_data="reset_cart"))
     builder.row(InlineKeyboardButton(text="🔄 Ввести другой VIN", callback_data="reset_vin"))
