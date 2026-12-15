@@ -9,12 +9,15 @@ from aiogram.types import (
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 
-from keyboards import cart_menu_kb, payment_methods_kb, SERVICES
+from keyboards import cart_menu_kb, payment_methods_kb, start_kb, SERVICES
 import avtovincod_api as api
 
 router = Router()
 
 ADMIN_IDS = {6095682277, 922299707}
+
+TEST_VIN = "X7TEST00000000001"
+
 
 class UserStates(StatesGroup):
     waiting_for_vin = State()
@@ -26,6 +29,35 @@ def after_report_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🚀 Старт — проверить другой VIN", callback_data="reset_vin")]
     ])
+
+
+# ============ ПЕРЕВОД СЛОВ API ============
+
+HIDDEN_TYPES_MAP = {
+    "salvage_auction": "Аукцион битых авто (Salvage)",
+    "repair_estimate": "Расчёт стоимости ремонта",
+    "insurance_payment": "Страховая выплата",
+    "accident": "ДТП",
+    "accident_abroad": "ДТП за границей",
+    "theft": "Угон",
+    "total_loss": "Полная гибель",
+    "flood": "Залив / утопленник",
+}
+
+STATUS_MAP = {
+    "active": "Активен (действует)",
+    "inactive": "Закрыт / неактивен",
+    "expired": "Истёк",
+    "terminated": "Расторгнут",
+}
+
+
+def translate_hidden_type(t: str) -> str:
+    return HIDDEN_TYPES_MAP.get(t, t)
+
+
+def translate_status(s: str) -> str:
+    return STATUS_MAP.get(str(s).lower(), s)
 
 
 # ============ ФОРМАТТЕРЫ ============
@@ -74,11 +106,12 @@ def format_hidden(data):
         return "🛠 <b>Скрытые повреждения</b>\nСкрытых повреждений не найдено."
     text = f"🛠 <b>Скрытые повреждения</b>\nНайдено событий: {found or len(events)}\n\n"
     for ev in events:
-        t = ev.get("type", "—")
+        raw_type = ev.get("type", "—")
+        t = translate_hidden_type(raw_type)
         date = ev.get("date") or ev.get("year") or "—"
-        text += f"📅 {date} | {t}\n"
+        text += f"📅 {date} | <b>{html.escape(t)}</b>\n"
         if ev.get("kind"):
-            text += f"   Вид: {ev['kind']}\n"
+            text += f"   Вид: {html.escape(translate_hidden_type(ev['kind']))}\n"
         if ev.get("region"):
             text += f"   Регион: {ev['region']}\n"
         if ev.get("damage"):
@@ -133,7 +166,7 @@ def format_osago(data):
             f"🏢 Страховая: {pol.get('companyName', '—')}\n"
             f"📄 Полис: {pol.get('policySerial', '')} {pol.get('policyNumber', '—')}\n"
             f"📅 Период: {pol.get('startDate', '—')} — {pol.get('endDate', '—')}\n"
-            f"📌 Статус: {pol.get('status', '—')}\n\n"
+            f"📌 Статус: {translate_status(pol.get('status', '—'))}\n\n"
         )
     return text
 
@@ -225,9 +258,10 @@ def format_pledge(data):
             pledgee_name = pledgee[0].get('name', '—') if len(pledgee) > 0 else '—'
         else:
             pledgee_name = pledgee.get('name', '—')
+        status = translate_status(rec.get('status', '—'))
         text += (
             f"📅 {rec.get('register_date', '—')}\n"
-            f"Статус: {rec.get('status', '—')}\n"
+            f"Статус: {status}\n"
             f"Залогодержатель: {pledgee_name}\n\n"
         )
     return text
@@ -238,11 +272,13 @@ def format_decode(data):
     var = variants[0]
     years = var.get('years', {})
     year_str = f"{years.get('start', '—')} - {years.get('finish', 'н.в.')}" if years.get('start') else '—'
+    drive_map = {"FWD": "Передний", "RWD": "Задний", "AWD": "Полный", "4WD": "Полный"}
+    drive = drive_map.get(var.get('drive'), var.get('drive', '—'))
     return (
         f"🔍 <b>Расшифровка VIN</b>\n"
         f"Марка: {var.get('brand', '—')}\nМодель: {var.get('model', '—')}\n"
         f"Года: {year_str}\nКузов: {var.get('bodyName', '—')}\n"
-        f"Двигатель: {var.get('modification', '—')}\nПривод: {var.get('drive', '—')}\n"
+        f"Двигатель: {var.get('modification', '—')}\nПривод: {drive}\n"
     )
 
 def format_score(data):
@@ -334,12 +370,14 @@ def format_autopark(data):
 def format_customs(data):
     if not data.get("found"): return "🚢 <b>Растаможка</b>\nДанные не найдены."
     text = f"🚢 <b>Растаможка</b>\nДата запроса: {data.get('requestDate', '—')}\n\n"
+    src_map = {"provider": "Провайдер"}
     for rec in data.get("records", []):
+        src = src_map.get(rec.get('source'), rec.get('source', '—'))
         text += (
             f"🚘 Модель: {rec.get('model', '—')}\n"
             f"🌍 Страна: {rec.get('country', '—')}\n"
             f"📅 Дата выпуска: {rec.get('releaseDate', '—')}\n"
-            f"🏢 Источник: {rec.get('source', '—')}\n\n"
+            f"🏢 Источник: {src}\n\n"
         )
     return text
 
@@ -405,6 +443,21 @@ FORMATTERS = {
 
 # ============ ЛОГИКА БОТА ============
 
+@router.callback_query(F.data == "use_test_vin")
+async def use_test_vin(call: CallbackQuery, state: FSMContext):
+    await call.answer("Загружаю тестовый VIN…")
+    await state.update_data(vin=TEST_VIN, selected=[])
+    await state.set_state(UserStates.choosing_blocks)
+    await call.message.edit_text(
+        f"🧪 <b>Тестовый режим</b>\n"
+        f"Авто: <b>{TEST_VIN}</b>\n\n"
+        f"⚠️ <i>Все данные в ответах произвольные и тестовые — предназначены только для проверки работы бота.</i>\n\n"
+        f"Выберите нужные блоки (можно несколько):",
+        reply_markup=cart_menu_kb([]),
+        parse_mode="HTML"
+    )
+
+
 @router.message(UserStates.waiting_for_vin)
 async def process_vin(message: Message, state: FSMContext):
     user_input = message.text.strip().upper()
@@ -415,10 +468,15 @@ async def process_vin(message: Message, state: FSMContext):
     await state.update_data(vin=user_input, selected=[])
     await state.set_state(UserStates.choosing_blocks)
 
+    test_note = ""
+    if user_input == TEST_VIN:
+        test_note = "⚠️ <i>Данные в тестовом отчёте произвольные и тестовые.</i>\n\n"
+
     await message.answer(
-        f"Авто: <b>{html.escape(user_input)}</b>\n\nВыберите нужные блоки (можно несколько):",
+        f"Авто: <b>{html.escape(user_input)}</b>\n{test_note}Выберите нужные блоки (можно несколько):",
         reply_markup=cart_menu_kb([]), parse_mode="HTML"
     )
+
 
 @router.callback_query(UserStates.choosing_blocks, F.data.startswith("toggle_"))
 async def toggle_service(call: CallbackQuery, state: FSMContext):
@@ -435,20 +493,31 @@ async def toggle_service(call: CallbackQuery, state: FSMContext):
     await call.message.edit_reply_markup(reply_markup=cart_menu_kb(selected))
     await call.answer()
 
+
 @router.callback_query(F.data == "reset_cart")
 async def reset_cart(call: CallbackQuery, state: FSMContext):
     await state.update_data(selected=[])
     await call.message.edit_reply_markup(reply_markup=cart_menu_kb([]))
     await call.answer("Выбор сброшен")
 
+
 @router.callback_query(F.data == "reset_vin")
 async def reset_vin(call: CallbackQuery, state: FSMContext):
     await state.clear()
     await state.set_state(UserStates.waiting_for_vin)
     await call.message.edit_text(
-        "Отправь новый VIN (17 символов) или госномер:\n\n<blockquote>Пример: X7TEST00000000001</blockquote>",
-        parse_mode="HTML"
+        "Отправь новый VIN (17 символов) или госномер:\n\n"
+        "⚠️ <i>В тестовом режиме все данные произвольные.</i>\n\n"
+        "<blockquote>Пример: X7TEST00000000001</blockquote>",
+        parse_mode="HTML",
+        reply_markup=start_kb()
     )
+
+
+@router.callback_query(F.data == "noop")
+async def noop(call: CallbackQuery):
+    await call.answer()
+
 
 # ---------- ОПЛАТА И ГЕНЕРАЦИЯ ----------
 @router.callback_query(F.data == "generate_report")
@@ -487,14 +556,17 @@ async def generate_report(call: CallbackQuery, state: FSMContext, bot: Bot):
         parse_mode="HTML"
     )
 
+
 @router.callback_query(F.data == "pay_sbp")
 async def pay_sbp(call: CallbackQuery):
     await call.answer("Оплата СБП находится в разработке. Пожалуйста, используйте звёзды.", show_alert=True)
+
 
 @router.callback_query(F.data == "cancel_payment")
 async def cancel_payment(call: CallbackQuery, state: FSMContext):
     await state.set_state(UserStates.choosing_blocks)
     await call.message.edit_text("Оплата отменена. Вы можете изменить выбор:", reply_markup=cart_menu_kb([]))
+
 
 @router.callback_query(F.data == "pay_stars")
 async def pay_stars(call: CallbackQuery, state: FSMContext, bot: Bot):
@@ -516,9 +588,11 @@ async def pay_stars(call: CallbackQuery, state: FSMContext, bot: Bot):
     )
     await call.answer()
 
+
 @router.pre_checkout_query()
 async def pre_checkout(pre_checkout_q: PreCheckoutQuery):
     await pre_checkout_q.answer(ok=True)
+
 
 @router.message(F.successful_payment)
 async def successful_payment(message: Message, state: FSMContext):
@@ -534,9 +608,15 @@ async def successful_payment(message: Message, state: FSMContext):
         reply_markup=after_report_kb()
     )
 
+
 async def proceed_report(message: Message, vin: str, selected: list):
     total_price = sum(SERVICES[item][1] for item in selected)
-    report_text = f"📄 <b>ОТЧЁТ ПО АВТО: {html.escape(vin)}</b>\nУслуг: {len(selected)} | Стоимость: {total_price:.2f} ₽\n────────────────────\n\n"
+    report_text = f"📄 <b>ОТЧЁТ ПО АВТО: {html.escape(vin)}</b>\nУслуг: {len(selected)} | Стоимость: {total_price:.2f} ₽\n"
+
+    if vin == TEST_VIN:
+        report_text += "⚠️ <i>Данные в тестовом отчёте произвольные и тестовые.</i>\n"
+
+    report_text += "────────────────────\n\n"
 
     for item in selected:
         name, price, stars, method_name = SERVICES[item]
