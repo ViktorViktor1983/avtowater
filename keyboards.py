@@ -29,7 +29,6 @@ SERVICES = {
     "autopark": ("Номер двигателя", 1.6, 2, "get_autopark"),
     "customs": ("Растаможка", 10.0, 7, "get_customs"),
     "vin2gos": ("Госномер по VIN", 12.0, 8, "get_vin2gos"),
-    "gos2vin": ("VIN по госномеру", 16.0, 10, "get_gos2vin"),
 }
 
 def cart_menu_kb(selected: list) -> InlineKeyboardMarkup:
