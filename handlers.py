@@ -451,9 +451,9 @@ async def use_test_vin(call: CallbackQuery, state: FSMContext):
     await call.message.edit_text(
         f"🧪 <b>Тестовый режим</b>\n"
         f"Авто: <b>{TEST_VIN}</b>\n\n"
-        f"⚠️ <i>Все данные в ответах произвольные и тестовые — предназначены только для проверки работы бота.</i>\n\n"
+        f"⚠️ <i>Все данные в ответах произвольные и тестовые. Проверка бесплатна.</i>\n\n"
         f"Выберите нужные блоки (можно несколько):",
-        reply_markup=cart_menu_kb([]),
+        reply_markup=cart_menu_kb([], is_test=True),
         parse_mode="HTML"
     )
 
@@ -468,13 +468,14 @@ async def process_vin(message: Message, state: FSMContext):
     await state.update_data(vin=user_input, selected=[])
     await state.set_state(UserStates.choosing_blocks)
 
+    is_test = (user_input == TEST_VIN)
     test_note = ""
-    if user_input == TEST_VIN:
-        test_note = "⚠️ <i>Данные в тестовом отчёте произвольные и тестовые.</i>\n\n"
+    if is_test:
+        test_note = "⚠️ <i>Данные в тестовом отчёте произвольные и тестовые. Проверка бесплатна.</i>\n\n"
 
     await message.answer(
         f"Авто: <b>{html.escape(user_input)}</b>\n{test_note}Выберите нужные блоки (можно несколько):",
-        reply_markup=cart_menu_kb([]), parse_mode="HTML"
+        reply_markup=cart_menu_kb([], is_test=is_test), parse_mode="HTML"
     )
 
 
@@ -483,6 +484,7 @@ async def toggle_service(call: CallbackQuery, state: FSMContext):
     service_key = call.data.replace("toggle_", "")
     data = await state.get_data()
     selected = data.get("selected", [])
+    is_test = (data.get("vin") == TEST_VIN)
 
     if service_key in selected:
         selected.remove(service_key)
@@ -490,14 +492,16 @@ async def toggle_service(call: CallbackQuery, state: FSMContext):
         selected.append(service_key)
 
     await state.update_data(selected=selected)
-    await call.message.edit_reply_markup(reply_markup=cart_menu_kb(selected))
+    await call.message.edit_reply_markup(reply_markup=cart_menu_kb(selected, is_test=is_test))
     await call.answer()
 
 
 @router.callback_query(F.data == "reset_cart")
 async def reset_cart(call: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    is_test = (data.get("vin") == TEST_VIN)
     await state.update_data(selected=[])
-    await call.message.edit_reply_markup(reply_markup=cart_menu_kb([]))
+    await call.message.edit_reply_markup(reply_markup=cart_menu_kb([], is_test=is_test))
     await call.answer("Выбор сброшен")
 
 
@@ -529,6 +533,17 @@ async def generate_report(call: CallbackQuery, state: FSMContext, bot: Bot):
 
     if not selected:
         await call.answer("Выберите хотя бы один блок!", show_alert=True)
+        return
+
+    # Тестовый VIN — всегда бесплатно для всех
+    if vin == TEST_VIN:
+        await call.message.edit_text("🧪 Тестовый режим. Формирую отчёт бесплатно...")
+        await proceed_report(call.message, vin, selected)
+        await state.set_state(UserStates.choosing_blocks)
+        await call.message.answer(
+            "Отчёт готов! Чтобы проверить другой автомобиль, нажми кнопку ниже:",
+            reply_markup=after_report_kb()
+        )
         return
 
     if call.from_user.id in ADMIN_IDS:
@@ -564,8 +579,13 @@ async def pay_sbp(call: CallbackQuery):
 
 @router.callback_query(F.data == "cancel_payment")
 async def cancel_payment(call: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    is_test = (data.get("vin") == TEST_VIN)
     await state.set_state(UserStates.choosing_blocks)
-    await call.message.edit_text("Оплата отменена. Вы можете изменить выбор:", reply_markup=cart_menu_kb([]))
+    await call.message.edit_text(
+        "Оплата отменена. Вы можете изменить выбор:",
+        reply_markup=cart_menu_kb([], is_test=is_test)
+    )
 
 
 @router.callback_query(F.data == "pay_stars")
@@ -599,6 +619,7 @@ async def successful_payment(message: Message, state: FSMContext):
     data = await state.get_data()
     vin = data.get("pending_vin")
     selected = data.get("pending_selected", [])
+    is_test = (vin == TEST_VIN)
 
     await message.answer("✅ Оплата получена! Формирую отчёт...")
     await proceed_report(message, vin, selected)
@@ -611,12 +632,20 @@ async def successful_payment(message: Message, state: FSMContext):
 
 async def proceed_report(message: Message, vin: str, selected: list):
     total_price = sum(SERVICES[item][1] for item in selected)
-    report_text = f"📄 <b>ОТЧЁТ ПО АВТО: {html.escape(vin)}</b>\nУслуг: {len(selected)} | Стоимость: {total_price:.2f} ₽\n"
 
     if vin == TEST_VIN:
-        report_text += "⚠️ <i>Данные в тестовом отчёте произвольные и тестовые.</i>\n"
-
-    report_text += "────────────────────\n\n"
+        report_text = (
+            f"📄 <b>ОТЧЁТ ПО АВТО: {html.escape(vin)}</b>\n"
+            f"Услуг: {len(selected)} | Стоимость: <b>ТЕСТ (бесплатно)</b>\n"
+            f"⚠️ <i>Данные в тестовом отчёте произвольные и тестовые.</i>\n"
+            f"────────────────────\n\n"
+        )
+    else:
+        report_text = (
+            f"📄 <b>ОТЧЁТ ПО АВТО: {html.escape(vin)}</b>\n"
+            f"Услуг: {len(selected)} | Стоимость: {total_price:.2f} ₽\n"
+            f"────────────────────\n\n"
+        )
 
     for item in selected:
         name, price, stars, method_name = SERVICES[item]
