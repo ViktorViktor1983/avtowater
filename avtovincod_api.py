@@ -29,24 +29,24 @@ async def get_accidents(vin: str): return await call_avc("accidents", {"vin": vi
 async def get_accidents_rt(vin: str): return await call_avc("accidents-rt", {"vin": vin})
 async def get_hidden(vin: str): return await call_avc("hidden-damage", {"vin": vin})
 async def get_europrotocol(vin: str): return await call_avc("europrotocol", {"vin": vin})
-async def get_gibdd_archive(vin: str): return await call_avc("gibdd_archive", {"vin": vin})
+async def get_gibdd_archive(vin: str): return await call_avc("gibdd-archive", {"vin": vin})
 
 # Документы и полисы
 async def get_elpts(vin: str): return await call_avc("elpts", {"vin": vin})
 async def get_osago(vin: str): return await call_avc("osago", {"vin": vin})
-async def get_osago_history(vin: str): return await call_avc("osago_history", {"vin": vin})
+async def get_osago_history(vin: str): return await call_avc("osago-history", {"vin": vin})
 
 # Фото
 async def get_nomerogram(vin: str): return await call_avc("nomerogram", {"vin": vin})
 
 # Штрафы
-async def get_fines(vin: str): return await call_avc("fines", {"vin": vin})
+async def get_fines(vin: str): return await call_avc("fines", {"sts": vin})  # ВНИМАНИЕ: fines требует СТС, не VIN
 
 # Ограничения и залоги
 async def get_score(vin: str): return await call_avc("score", {"vin": vin})
 async def get_pledge(vin: str): return await call_avc("pledge", {"vin": vin})
 async def get_lawsuits(vin: str): return await call_avc("lawsuits", {"vin": vin})
-async def get_enforcement(vin: str): return await call_avc("enforcement", {"vin": vin})
+async def get_enforcement(vin: str): return await call_avc("enforcement", {"vin": vin})  # ВНИМАНИЕ: требует номер ИП, не VIN
 
 # Пробег и ТО
 async def get_probeg(vin: str): return await call_avc("probeg", {"vin": vin})
@@ -65,6 +65,5 @@ async def get_lizing(vin: str): return await call_avc("lizing", {"vin": vin})
 async def get_brief(vin: str): return await call_avc("brief", {"vin": vin})
 async def get_decode(vin: str): return await call_avc("decode", {"vin": vin})
 async def get_vin2gos(vin: str): return await call_avc("vin2gos", {"vin": vin})
-async def get_gos2vin(plate: str): return await call_avc("gos2vin", {"plate": plate})
 async def get_autopark(vin: str): return await call_avc("autopark", {"vin": vin})
 async def get_customs(vin: str): return await call_avc("customs", {"vin": vin})
