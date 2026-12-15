@@ -1,10 +1,12 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-# Полный список: id: (Название, Цена в рублях (x2), Цена в звёздах, Метод API)
+# id: (Название, Цена ₽ (x2), Цена ⭐, Метод API)
 SERVICES = {
     "brief": ("Краткие данные", 2.0, 2, "get_brief"),
     "accidents": ("ДТП (архив)", 1.6, 2, "get_accidents"),
+    "hidden": ("Скрытые повреждения", 16.0, 10, "get_hidden"),
+    "europrotocol": ("Европротокол", 11.0, 7, "get_europrotocol"),
     "probeg": ("Пробег/ТО", 6.8, 5, "get_probeg"),
     "owners": ("История владельцев", 24.0, 16, "get_vin"),
     "offers": ("История объявлений", 3.0, 2, "get_offers"),
@@ -13,7 +15,12 @@ SERVICES = {
     "taxi": ("Работа в такси", 10.0, 7, "get_taxi"),
     "accidents_rt": ("ДТП (база ГИБДД)", 38.0, 25, "get_accidents_rt"),
     "decode": ("Расшифровка VIN", 3.2, 2, "get_decode"),
-    # --- Новые услуги с сайта ---
+    "elpts": ("Электронный ПТС", 2.0, 2, "get_elpts"),
+    "osago": ("Полис ОСАГО", 3.0, 2, "get_osago"),
+    "osago_history": ("История ОСАГО", 6.0, 4, "get_osago_history"),
+    "nomerogram": ("Фото авто (Номерограм)", 3.4, 2, "get_nomerogram"),
+    "fines": ("Штрафы ГИБДД", 1.8, 2, "get_fines"),
+    "gibdd_archive": ("Архив ГИБДД", 6.0, 4, "get_gibdd_archive"),
     "sharing": ("Каршеринг", 8.0, 5, "get_sharing"),
     "lizing": ("Лизинг", 8.0, 5, "get_lizing"),
     "lawsuits": ("Судебные дела", 12.0, 8, "get_lawsuits"),
