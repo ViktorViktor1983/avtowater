@@ -2,7 +2,6 @@ from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 # id: (Название, Цена ₽ (x2), Цена ⭐, Метод API)
-# Убраны fines и enforcement, т.к. они не работают по VIN
 SERVICES = {
     "brief": ("Краткие данные", 2.0, 2, "get_brief"),
     "accidents": ("ДТП (архив)", 1.6, 2, "get_accidents"),
@@ -30,6 +29,17 @@ SERVICES = {
     "vin2gos": ("Госномер по VIN", 12.0, 8, "get_vin2gos"),
 }
 
+
+def start_kb() -> InlineKeyboardMarkup:
+    """Кнопка тестового VIN на экране ввода."""
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="🧪 Тест (бесплатно) — X7TEST00000000001",
+            callback_data="use_test_vin"
+        )]
+    ])
+
+
 def cart_menu_kb(selected: list) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     total_price = 0.0
@@ -52,18 +62,15 @@ def cart_menu_kb(selected: list) -> InlineKeyboardMarkup:
     builder.adjust(1)
 
     if selected:
-        # Заметная, широкая двухстрочная кнопка с голубым акцентом и крупной суммой
+        # Одна строка — сумма гарантированно отображается в Telegram
         builder.row(InlineKeyboardButton(
-            text=(
-                f"🔷━━━━ СФОРМИРОВАТЬ ОТЧЁТ ━━━━🔷\n"
-                f"💰 {total_price:.2f} ₽   •   ⭐ {total_stars}"
-            ),
+            text=f"🔷 СФОРМИРОВАТЬ ОТЧЁТ • {total_price:.2f} ₽ ({total_stars} ⭐) 🔷",
             callback_data="generate_report"
         ))
 
     builder.row(InlineKeyboardButton(text="🗑 Сбросить выбор", callback_data="reset_cart"))
     builder.row(InlineKeyboardButton(text="🔄 Ввести другой VIN", callback_data="reset_vin"))
-    
+
     return builder.as_markup()
 
 
