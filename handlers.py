@@ -8,7 +8,6 @@ from aiogram.types import (
 )
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.exceptions import TelegramBadRequest
 
 from keyboards import cart_menu_kb, payment_methods_kb, SERVICES
 import avtovincod_api as api
@@ -44,8 +43,21 @@ def format_brief(data):
 
 def format_accidents(data):
     found = data.get("found", 0)
-    if not found: return "🚗 <b>ДТП</b>\nДТП не найдены."
-    text = f"🚗 <b>ДТП</b>\nНайдено случаев: {found}\n\n"
+    if not found: return "🚗 <b>ДТП (архив)</b>\nДТП не найдены."
+    text = f"🚗 <b>ДТП (архив)</b>\nНайдено случаев: {found}\n\n"
+    for rec in data.get("records", []):
+        text += (
+            f"📅 {rec.get('date', '—')} | {rec.get('type', '—')}\n"
+            f"📍 {rec.get('region', '—')}\n"
+            f"🚘 {rec.get('brand', '')} {rec.get('model', '')}\n"
+            f"💥 {rec.get('damageState', '—')}\n\n"
+        )
+    return text
+
+def format_accidents_rt(data):
+    found = data.get("found", 0)
+    if not found: return "🚗 <b>ДТП (база ГИБДД)</b>\nДТП не найдены."
+    text = f"🚗 <b>ДТП (база ГИБДД)</b>\nНайдено случаев: {found}\n\n"
     for rec in data.get("records", []):
         text += (
             f"📅 {rec.get('date', '—')} | {rec.get('type', '—')}\n"
@@ -97,7 +109,7 @@ def format_elpts(data):
     records = data.get("records") or []
     if not found and not records:
         return "📘 <b>Электронный ПТС</b>\nДанные не найдены."
-    text = f"📘 <b>Электронный ПТС</b>\n\n"
+    text = "📘 <b>Электронный ПТС</b>\n\n"
     for rec in records:
         text += (
             f"🌍 Страна: {rec.get('country', '—')}\n"
@@ -148,29 +160,7 @@ def format_nomerogram(data):
         text += f"🔗 <a href='{url}'>Фото</a>\n"
     return text
 
-def format_fines(data):
-    # fines требует СТС, а не VIN. Если пришла ошибка — покажем понятное сообщение.
-    if data.get("error"):
-        return (
-            "🚨 <b>Штрафы ГИБДД</b>\n"
-            "⚠️ Для проверки штрафов нужен номер СТС. По VIN этот блок не работает."
-        )
-    found = data.get("found", 0)
-    fines = data.get("fines") or []
-    if not found and not fines:
-        return "🚨 <b>Штрафы ГИБДД</b>\nШтрафов не найдено."
-    text = f"🚨 <b>Штрафы ГИБДД</b>\nНайдено: {found or len(fines)}\n\n"
-    for f in fines:
-        text += (
-            f"📅 {f.get('date_post', '—')}\n"
-            f"💰 Сумма: {f.get('sum', '—')} ₽\n"
-            f"📝 {f.get('division_name', '—')}\n"
-            f"🆔 {f.get('num_post', '—')}\n\n"
-        )
-    return text
-
 def format_gibdd_archive(data):
-    # /gibdd-archive возвращает историю регистрации из архива ГИБДД
     rec = data.get("record") or {}
     records = data.get("records") or []
     if not rec and not records:
@@ -379,23 +369,6 @@ def format_service(data):
         )
     return text
 
-def format_enforcement(data):
-    if data.get("error"):
-        return (
-            "💼 <b>Исполнительные производства</b>\n"
-            "⚠️ Для этого блока нужен номер исполнительного производства (его можно найти в блоке «Ограничения»). По VIN не работает."
-        )
-    found = data.get("found", 0)
-    if not found: return "💼 <b>Исполнительные производства</b>\nДанные не найдены."
-    text = f"💼 <b>Исполнительные производства</b>\nНайдено: {found}\n\n"
-    for p in data.get("proceedings", []):
-        text += (
-            f"📅 {p.get('date', '—')}\n"
-            f"💰 Сумма: {p.get('amount', '—')} ₽\n"
-            f"📝 {p.get('reason', '—')}\n\n"
-        )
-    return text
-
 def format_default(title, data):
     if data.get("success") == 1:
         raw = json.dumps(data, ensure_ascii=False, indent=2)[:1000]
@@ -405,14 +378,13 @@ def format_default(title, data):
 FORMATTERS = {
     "brief": format_brief,
     "accidents": format_accidents,
-    "accidents_rt": format_accidents,
+    "accidents_rt": format_accidents_rt,
     "hidden": format_hidden,
     "europrotocol": format_europrotocol,
     "elpts": format_elpts,
     "osago": format_osago,
     "osago_history": format_osago_history,
     "nomerogram": format_nomerogram,
-    "fines": format_fines,
     "gibdd_archive": format_gibdd_archive,
     "probeg": format_probeg,
     "offers": format_offers,
@@ -428,7 +400,6 @@ FORMATTERS = {
     "customs": format_customs,
     "vin2gos": format_vin2gos,
     "service": format_service,
-    "enforcement": format_enforcement,
 }
 
 
